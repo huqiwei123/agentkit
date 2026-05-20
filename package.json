@@ -1,0 +1,24 @@
+{
+  "name": "@lucashu/agentkit",
+  "version": "0.1.0",
+  "description": "Agent resource collection and installation toolkit.",
+  "bin": {
+    "agentkit": "bin/agentkit.js"
+  },
+  "files": [
+    "agentkit/*.py",
+    "agentkit/adapters/*.py",
+    "bin/",
+    "profiles/",
+    "resources/",
+    "schemas/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT"
+}

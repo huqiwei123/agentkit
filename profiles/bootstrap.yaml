@@ -1,0 +1,6 @@
+id: bootstrap
+name: Bootstrap
+resources:
+  - sample-skill
+  - sample-reviewer
+  - sample-postgres-mcp

@@ -1,0 +1,13 @@
+id: sample-postgres-mcp
+name: Sample Postgres MCP
+type: mcp
+description: Template-only Postgres MCP configuration for Codex
+supports:
+  - codex
+tags:
+  - database
+  - example
+variables:
+  - DATABASE_URI
+templates:
+  codex_config: codex.toml.tpl

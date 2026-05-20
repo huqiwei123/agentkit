@@ -1,0 +1,11 @@
+id: sample-hook
+name: Sample Hook
+type: hook
+description: Example hook script placeholder
+supports:
+  - codex
+  - claude
+tags:
+  - example
+files:
+  - sample-hook.py

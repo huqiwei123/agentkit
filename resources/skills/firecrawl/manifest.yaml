@@ -1,0 +1,11 @@
+id: firecrawl
+name: firecrawl
+type: skill
+description: 网页抓取
+supports:
+  - codex
+  - claude
+files:
+  - rules/install.md
+  - rules/security.md
+  - SKILL.md
