@@ -572,6 +572,22 @@ class AgentKitTests(unittest.TestCase):
             self.assertIn("x", result.stdout)
             self.assertIn("From current directory", result.stdout)
 
+    def test_npm_bin_falls_back_to_packaged_repository_when_cwd_has_no_resources(self):
+        if shutil.which("node") is None:
+            self.skipTest("node is not available")
+
+        with self.tempdir() as tmp:
+            result = subprocess.run(
+                ["node", str(ROOT / "bin" / "agentkit.js"), "list"],
+                cwd=tmp,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn("firecrawl", result.stdout)
+
     def test_cli_doctor_reports_repository_health(self):
         result = subprocess.run(
             [sys.executable, "-m", "agentkit", "doctor"],

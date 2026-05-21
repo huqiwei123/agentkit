@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 
 const packageRoot = path.resolve(__dirname, "..");
@@ -36,8 +37,11 @@ function runAgentKit(candidate) {
       ? `${packageRoot}${path.delimiter}${process.env.PYTHONPATH}`
       : packageRoot
   };
+  const cwd = fs.existsSync(path.join(process.cwd(), "resources"))
+    ? process.cwd()
+    : packageRoot;
   return spawnSync(candidate.command, args, {
-    cwd: process.cwd(),
+    cwd,
     env,
     stdio: "inherit"
   });
