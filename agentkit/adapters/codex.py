@@ -19,6 +19,7 @@ class CodexAdapter(BaseAdapter):
                 "role": "roles",
             },
         )
+        actions.extend(self._hook_config_actions(resources))
         missing: list[str] = []
         for resource in resources:
             if not self.supported(resource):

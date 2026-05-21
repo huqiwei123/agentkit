@@ -7,6 +7,7 @@ import uuid
 import unittest
 from pathlib import Path
 from contextlib import contextmanager
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -203,8 +204,40 @@ class AgentKitTests(unittest.TestCase):
             plan = adapter.plan_install(resources, env={})
             adapter.apply(plan)
 
-            self.assertEqual("# Reviewer\n", (target / "agents" / "reviewer.md").read_text(encoding="utf-8"))
-            self.assertEqual("/sync\n", (target / "commands" / "sync.md").read_text(encoding="utf-8"))
+            self.assertEqual("# Reviewer\n", (target / "agents" / "reviewer" / "reviewer.md").read_text(encoding="utf-8"))
+            self.assertEqual("/sync\n", (target / "commands" / "sync" / "sync.md").read_text(encoding="utf-8"))
+
+    def test_install_hook_copies_scripts_and_writes_hook_config(self):
+        from agentkit.adapters.codex import CodexAdapter
+        from agentkit.repository import Repository
+
+        with self.tempdir() as tmp:
+            repo = Path(tmp)
+            target = repo / "target-codex"
+            write(
+                repo / "resources" / "hooks" / "sample-hook" / "manifest.yaml",
+                """
+                id: sample-hook
+                name: Sample Hook
+                type: hook
+                description: Example hook
+                supports:
+                  - codex
+                files:
+                  - sample-hook.py
+                """,
+            )
+            write(repo / "resources" / "hooks" / "sample-hook" / "sample-hook.py", "print('sample')\n")
+
+            resource = Repository(repo).resources()[0]
+            adapter = CodexAdapter(target)
+            plan = adapter.plan_install([resource], env={})
+            adapter.apply(plan)
+
+            self.assertEqual("print('sample')\n", (target / "hooks" / "sample-hook" / "sample-hook.py").read_text(encoding="utf-8"))
+            hook_config = (target / "hooks" / "agentkit-hooks.json").read_text(encoding="utf-8")
+            self.assertIn('"id": "sample-hook"', hook_config)
+            self.assertIn("hooks/sample-hook/sample-hook.py", hook_config)
 
     def test_claude_install_plan_copies_skill_as_resource_directory(self):
         from agentkit.adapters.claude import ClaudeAdapter
@@ -357,7 +390,6 @@ class AgentKitTests(unittest.TestCase):
                 env=env,
                 input="\n".join(
                     [
-                        "external-skill",
                         "skill",
                         "External Skill",
                         "Imported skill",
@@ -413,7 +445,6 @@ class AgentKitTests(unittest.TestCase):
                 env=env,
                 input="\n".join(
                     [
-                        "firecrawl",
                         "skill",
                         "Firecrawl",
                         "Firecrawl skills",
@@ -434,6 +465,107 @@ class AgentKitTests(unittest.TestCase):
             self.assertTrue(search_manifest.exists())
             self.assertIn("description: Scrape one page.", scrape_manifest.read_text(encoding="utf-8"))
             self.assertIn("description: Search the web.", search_manifest.read_text(encoding="utf-8"))
+
+    def test_cli_add_interactive_auto_generates_resource_id(self):
+        with self.tempdir() as tmp:
+            repo = Path(tmp)
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(ROOT)
+
+            result = subprocess.run(
+                [sys.executable, "-m", "agentkit", "add"],
+                cwd=repo,
+                env=env,
+                input="\n".join(
+                    [
+                        "skill",
+                        "My Helper Skill",
+                        "Auto id test",
+                        "codex",
+                        "",
+                    ]
+                )
+                + "\n",
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual(0, result.returncode, result.stderr)
+            manifest = repo / "resources" / "skills" / "my-helper-skill" / "manifest.yaml"
+            self.assertTrue(manifest.exists())
+            self.assertIn("id: my-helper-skill", manifest.read_text(encoding="utf-8"))
+
+    def test_cli_add_interactive_mcp_uses_special_flow(self):
+        with self.tempdir() as tmp:
+            repo = Path(tmp)
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(ROOT)
+
+            result = subprocess.run(
+                [sys.executable, "-m", "agentkit", "add"],
+                cwd=repo,
+                env=env,
+                input="\n".join(
+                    [
+                        "mcp",
+                        "Postgres MCP",
+                        "Database connector",
+                        "codex",
+                        "postgres",
+                        "postgres-mcp",
+                        "--access-mode=unrestricted",
+                        "DATABASE_URI",
+                    ]
+                )
+                + "\n",
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual(0, result.returncode, result.stderr)
+            manifest = repo / "resources" / "mcp" / "postgres-mcp" / "manifest.yaml"
+            template = repo / "resources" / "mcp" / "postgres-mcp" / "codex.toml.tpl"
+            self.assertTrue(manifest.exists())
+            self.assertTrue(template.exists())
+            self.assertIn("type: mcp", manifest.read_text(encoding="utf-8"))
+            self.assertIn("variables:", manifest.read_text(encoding="utf-8"))
+            self.assertIn('command = "postgres-mcp"', template.read_text(encoding="utf-8"))
+
+    def test_cli_add_interactive_hook_uses_special_flow(self):
+        with self.tempdir() as tmp:
+            repo = Path(tmp)
+            script = repo / "my-hook.py"
+            script.write_text("print('hook')\n", encoding="utf-8")
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(ROOT)
+
+            result = subprocess.run(
+                [sys.executable, "-m", "agentkit", "add"],
+                cwd=repo,
+                env=env,
+                input="\n".join(
+                    [
+                        "hook",
+                        "My Hook",
+                        "Hook script",
+                        "codex,claude",
+                        str(script),
+                    ]
+                )
+                + "\n",
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual(0, result.returncode, result.stderr)
+            manifest = repo / "resources" / "hooks" / "my-hook" / "manifest.yaml"
+            copied = repo / "resources" / "hooks" / "my-hook" / "my-hook.py"
+            self.assertTrue(manifest.exists())
+            self.assertTrue(copied.exists())
+            self.assertIn("type: hook", manifest.read_text(encoding="utf-8"))
 
     def test_cli_install_skill_interactive_uses_global_agent_target(self):
         with self.tempdir() as tmp:
@@ -507,6 +639,97 @@ class AgentKitTests(unittest.TestCase):
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual("# Python Reviewer\n", (project / ".claude" / "skills" / "python-reviewer" / "SKILL.md").read_text(encoding="utf-8"))
 
+    def test_cli_install_non_interactive_global_level_uses_default_home_target(self):
+        with self.tempdir() as tmp:
+            repo = Path(tmp)
+            home = repo / "home"
+            write(
+                repo / "resources" / "skills" / "python-reviewer" / "manifest.yaml",
+                """
+                id: python-reviewer
+                name: Python Reviewer
+                type: skill
+                description: Reviews Python code
+                supports:
+                  - codex
+                files:
+                  - SKILL.md
+                """,
+            )
+            write(repo / "resources" / "skills" / "python-reviewer" / "SKILL.md", "# Python Reviewer\n")
+
+            env = dict(os.environ)
+            env["USERPROFILE"] = str(home)
+            env["HOME"] = str(home)
+            env["PYTHONPATH"] = str(ROOT)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "agentkit",
+                    "install",
+                    "--agent",
+                    "codex",
+                    "--level",
+                    "global",
+                    "--resource",
+                    "python-reviewer",
+                    "--yes",
+                ],
+                cwd=repo,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual("# Python Reviewer\n", (home / ".codex" / "skills" / "python-reviewer" / "SKILL.md").read_text(encoding="utf-8"))
+
+    def test_cli_install_non_interactive_project_level_uses_current_project_target(self):
+        with self.tempdir() as tmp:
+            project = Path(tmp)
+            write(
+                project / "resources" / "skills" / "python-reviewer" / "manifest.yaml",
+                """
+                id: python-reviewer
+                name: Python Reviewer
+                type: skill
+                description: Reviews Python code
+                supports:
+                  - claude
+                files:
+                  - SKILL.md
+                """,
+            )
+            write(project / "resources" / "skills" / "python-reviewer" / "SKILL.md", "# Python Reviewer\n")
+
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(ROOT)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "agentkit",
+                    "install",
+                    "--agent",
+                    "claude",
+                    "--level",
+                    "project",
+                    "--resource",
+                    "python-reviewer",
+                    "--yes",
+                ],
+                cwd=project,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual("# Python Reviewer\n", (project / ".claude" / "skills" / "python-reviewer" / "SKILL.md").read_text(encoding="utf-8"))
+
     def test_menu_key_handling_supports_arrow_navigation_and_space_selection(self):
         from agentkit.cli import _apply_menu_key
 
@@ -539,6 +762,38 @@ class AgentKitTests(unittest.TestCase):
         self.assertEqual(1, index)
         self.assertEqual({1}, selected)
         self.assertTrue(done)
+
+    def test_add_type_uses_single_select_menu(self):
+        from agentkit.cli import _select_resource_type
+
+        with patch("agentkit.cli._select_menu", return_value=[2]):
+            self.assertEqual("mcp", _select_resource_type())
+
+    def test_add_supports_uses_multi_select_menu(self):
+        from agentkit.cli import _select_supports
+
+        with patch("agentkit.cli._select_menu", return_value=[0, 1]):
+            self.assertEqual(["codex", "claude"], _select_supports(None))
+
+    def test_select_skill_source_path_uses_directory_dialog_result(self):
+        from agentkit.cli import _select_skill_source_path
+
+        with patch("agentkit.cli._select_directory_dialog", return_value="C:/skills"):
+            self.assertEqual("C:/skills", _select_skill_source_path())
+
+    def test_select_skill_source_path_falls_back_to_input(self):
+        from agentkit.cli import _select_skill_source_path
+
+        with patch("agentkit.cli._select_directory_dialog", return_value=""):
+            with patch("builtins.input", return_value="C:/manual/path"):
+                self.assertEqual("C:/manual/path", _select_skill_source_path())
+
+    def test_default_install_target_project_uses_project_cwd_env(self):
+        from agentkit.cli import _default_install_target
+
+        with patch.dict(os.environ, {"AGENTKIT_PROJECT_CWD": "C:/tmp/my-app"}):
+            target = _default_install_target("claude", "project", Path("C:/repo"))
+            self.assertEqual(Path("C:/tmp/my-app/.claude"), target)
 
     def test_npm_bin_uses_current_working_directory_repository(self):
         if shutil.which("node") is None:
@@ -600,6 +855,42 @@ class AgentKitTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("Repository:", result.stdout)
         self.assertIn("Resources:", result.stdout)
+
+    def test_cli_sync_status_runs_in_git_repo(self):
+        with self.tempdir() as tmp:
+            repo = Path(tmp)
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(ROOT)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True, text=True)
+            result = subprocess.run(
+                [sys.executable, "-m", "agentkit", "sync", "status"],
+                cwd=repo,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_cli_sync_push_without_remote_fails_with_hint(self):
+        with self.tempdir() as tmp:
+            repo = Path(tmp)
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(ROOT)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True, text=True)
+
+            result = subprocess.run(
+                [sys.executable, "-m", "agentkit", "sync", "push", "--yes"],
+                cwd=repo,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertEqual(1, result.returncode, result.stderr)
+            self.assertIn("Remote not found", result.stdout)
 
 
 if __name__ == "__main__":

@@ -31,17 +31,18 @@ function runAgentKit(candidate) {
     "agentkit",
     ...userArgs
   ];
+  const originalCwd = process.cwd();
+  const hasLocalResources = fs.existsSync(path.join(originalCwd, "resources"));
   const env = {
     ...process.env,
+    AGENTKIT_PROJECT_CWD: originalCwd,
+    ...(hasLocalResources ? {} : { AGENTKIT_REPO_ROOT: packageRoot }),
     PYTHONPATH: process.env.PYTHONPATH
       ? `${packageRoot}${path.delimiter}${process.env.PYTHONPATH}`
       : packageRoot
   };
-  const cwd = fs.existsSync(path.join(process.cwd(), "resources"))
-    ? process.cwd()
-    : packageRoot;
   return spawnSync(candidate.command, args, {
-    cwd,
+    cwd: originalCwd,
     env,
     stdio: "inherit"
   });
