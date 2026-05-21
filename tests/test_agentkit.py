@@ -271,10 +271,13 @@ class AgentKitTests(unittest.TestCase):
                 """,
             )
             write(repo / "resources" / "agents" / "python-reviewer" / "reviewer.md", "# Python Reviewer\n")
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(ROOT)
 
             result = subprocess.run(
-                [sys.executable, "-m", "agentkit", "--repo", str(repo), "list"],
-                cwd=ROOT,
+                [sys.executable, "-m", "agentkit", "list"],
+                cwd=repo,
+                env=env,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -294,14 +297,14 @@ class AgentKitTests(unittest.TestCase):
             repo = Path(tmp)
             source = repo / "source.md"
             source.write_text("# Helper\n", encoding="utf-8")
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(ROOT)
 
             result = subprocess.run(
                 [
                     sys.executable,
                     "-m",
                     "agentkit",
-                    "--repo",
-                    str(repo),
                     "add",
                     "--id",
                     "helper",
@@ -316,7 +319,8 @@ class AgentKitTests(unittest.TestCase):
                     "--file",
                     str(source),
                 ],
-                cwd=ROOT,
+                cwd=repo,
+                env=env,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -344,10 +348,13 @@ class AgentKitTests(unittest.TestCase):
                 """,
             )
             write(source / "references" / "guide.md", "# Guide\n")
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(ROOT)
 
             result = subprocess.run(
-                [sys.executable, "-m", "agentkit", "--repo", str(repo), "add"],
-                cwd=ROOT,
+                [sys.executable, "-m", "agentkit", "add"],
+                cwd=repo,
+                env=env,
                 input="\n".join(
                     [
                         "external-skill",
@@ -398,9 +405,12 @@ class AgentKitTests(unittest.TestCase):
                 """,
             )
 
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(ROOT)
             result = subprocess.run(
-                [sys.executable, "-m", "agentkit", "--repo", str(repo), "add"],
-                cwd=ROOT,
+                [sys.executable, "-m", "agentkit", "add"],
+                cwd=repo,
+                env=env,
                 input="\n".join(
                     [
                         "firecrawl",
@@ -448,9 +458,10 @@ class AgentKitTests(unittest.TestCase):
             env = dict(os.environ)
             env["USERPROFILE"] = str(home)
             env["HOME"] = str(home)
+            env["PYTHONPATH"] = str(ROOT)
             result = subprocess.run(
-                [sys.executable, "-m", "agentkit", "--repo", str(repo), "install", "skill"],
-                cwd=ROOT,
+                [sys.executable, "-m", "agentkit", "install", "skill"],
+                cwd=repo,
                 input="1\n1\n1\ny\n",
                 env=env,
                 text=True,
@@ -467,7 +478,7 @@ class AgentKitTests(unittest.TestCase):
             project = repo / "project"
             project.mkdir()
             write(
-                repo / "resources" / "skills" / "python-reviewer" / "manifest.yaml",
+                project / "resources" / "skills" / "python-reviewer" / "manifest.yaml",
                 """
                 id: python-reviewer
                 name: Python Reviewer
@@ -479,12 +490,12 @@ class AgentKitTests(unittest.TestCase):
                   - SKILL.md
                 """,
             )
-            write(repo / "resources" / "skills" / "python-reviewer" / "SKILL.md", "# Python Reviewer\n")
+            write(project / "resources" / "skills" / "python-reviewer" / "SKILL.md", "# Python Reviewer\n")
 
             env = dict(os.environ)
             env["PYTHONPATH"] = str(ROOT)
             result = subprocess.run(
-                [sys.executable, "-m", "agentkit", "--repo", str(repo), "install", "skill"],
+                [sys.executable, "-m", "agentkit", "install", "skill"],
                 cwd=project,
                 input="1\n2\n2\ny\n",
                 env=env,
@@ -529,26 +540,41 @@ class AgentKitTests(unittest.TestCase):
         self.assertEqual({1}, selected)
         self.assertTrue(done)
 
-    def test_npm_bin_uses_packaged_repo_outside_project_directory(self):
+    def test_npm_bin_uses_current_working_directory_repository(self):
         if shutil.which("node") is None:
             self.skipTest("node is not available")
 
         with self.tempdir() as tmp:
+            repo = Path(tmp)
+            write(
+                repo / "resources" / "skills" / "x" / "manifest.yaml",
+                """
+                id: x
+                name: X
+                type: skill
+                description: From current directory
+                supports:
+                  - codex
+                files:
+                  - SKILL.md
+                """,
+            )
+            write(repo / "resources" / "skills" / "x" / "SKILL.md", "# X\n")
             result = subprocess.run(
                 ["node", str(ROOT / "bin" / "agentkit.js"), "list"],
-                cwd=tmp,
+                cwd=repo,
                 text=True,
                 capture_output=True,
                 check=False,
             )
 
             self.assertEqual(0, result.returncode, result.stderr)
-            self.assertIn("firecrawl", result.stdout)
-            self.assertIn("codex,claude", result.stdout)
+            self.assertIn("x", result.stdout)
+            self.assertIn("From current directory", result.stdout)
 
     def test_cli_doctor_reports_repository_health(self):
         result = subprocess.run(
-            [sys.executable, "-m", "agentkit", "--repo", str(ROOT), "doctor"],
+            [sys.executable, "-m", "agentkit", "doctor"],
             cwd=ROOT,
             text=True,
             capture_output=True,

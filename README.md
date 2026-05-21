@@ -107,7 +107,8 @@ agentkit install skill
 如果你要操作自己的资源仓库，可以显式指定：
 
 ```powershell
-agentkit --repo C:\path\to\agent-repo list
+cd C:\path\to\agent-repo
+agentkit list
 ```
 
 本地开发也使用 npm 入口。在仓库根目录执行：
@@ -327,7 +328,8 @@ agentkit install `
 ### 同步前检查 Git 状态
 
 ```powershell
-agentkit sync
+agentkit validate
+git status --short
 ```
 
 当前版本的 `sync` 会做两件事：
@@ -843,7 +845,8 @@ git push
 也可以先运行：
 
 ```powershell
-agentkit sync
+agentkit validate
+git status --short
 ```
 
 它会帮你做校验并显示 Git 状态。

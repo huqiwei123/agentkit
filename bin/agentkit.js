@@ -6,10 +6,6 @@ const path = require("node:path");
 const packageRoot = path.resolve(__dirname, "..");
 const userArgs = process.argv.slice(2);
 
-function hasRepoArgument(args) {
-  return args.some((arg) => arg === "--repo" || arg.startsWith("--repo="));
-}
-
 function pythonCandidates() {
   if (process.env.AGENTKIT_PYTHON) {
     return [{ command: process.env.AGENTKIT_PYTHON, prefixArgs: [] }];
@@ -32,7 +28,6 @@ function runAgentKit(candidate) {
     ...candidate.prefixArgs,
     "-m",
     "agentkit",
-    ...(hasRepoArgument(userArgs) ? [] : ["--repo", packageRoot]),
     ...userArgs
   ];
   const env = {

@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -15,13 +14,11 @@ from .repository import Repository
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-kit")
-    parser.add_argument("--repo", default=".", help="Agent resource repository path")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("list", help="List resources")
     subparsers.add_parser("validate", help="Validate repository manifests")
     subparsers.add_parser("doctor", help="Show repository health")
-    subparsers.add_parser("sync", help="Validate and show git sync state")
 
     add = subparsers.add_parser("add", help="Add a resource")
     add.add_argument("--id")
@@ -42,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     install.add_argument("--yes", action="store_true", help="Apply without prompting")
 
     args = parser.parse_args(argv)
-    repo = Repository(Path(args.repo))
+    repo = Repository(Path("."))
 
     if args.command == "list":
         for row in _format_resource_rows(repo.resources()):
@@ -60,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "doctor":
         errors = repo.validate()
-        print(f"Repository: {Path(args.repo).resolve()}")
+        print(f"Repository: {Path('.').resolve()}")
         print(f"Resources: {len(repo.resources())}")
         print(f"Profiles: {len(repo.profiles())}")
         print(f"Adapters: {', '.join(sorted(ADAPTERS))}")
@@ -71,29 +68,6 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"ERROR: {error}")
             return 1
         print("Validation: OK")
-        return 0
-
-    if args.command == "sync":
-        errors = repo.validate()
-        if errors:
-            for error in errors:
-                print(f"ERROR: {error}")
-            return 1
-        if not shutil.which("git"):
-            print("git is not available")
-            return 1
-        result = subprocess.run(
-            ["git", "status", "--short"],
-            cwd=Path(args.repo),
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        if result.returncode != 0:
-            print(result.stderr.strip())
-            return result.returncode
-        print("Validation: OK")
-        print(result.stdout.rstrip() or "Git working tree clean")
         return 0
 
     if args.command == "add":

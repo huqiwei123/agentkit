@@ -18,18 +18,20 @@ RESOURCE_DIRS = {
 
 
 class Repository:
-    def __init__(self, root: Path | str):
+    def __init__(self, root: Path | str, resource_roots: list[Path] | None = None):
         self.root = Path(root)
+        self.resource_roots = [Path(item) for item in (resource_roots or [])]
 
     def resources(self) -> list[Resource]:
         resources: list[Resource] = []
         for directory, default_type in RESOURCE_DIRS.items():
-            base = self.root / "resources" / directory
-            if not base.exists():
-                continue
-            for manifest in sorted(base.glob("*/manifest.yaml")):
-                data = load_yaml(manifest)
-                resources.append(_resource_from_manifest(data, manifest.parent, default_type))
+            for resource_base in self._resource_bases():
+                base = resource_base / directory
+                if not base.exists():
+                    continue
+                for manifest in sorted(base.glob("*/manifest.yaml")):
+                    data = load_yaml(manifest)
+                    resources.append(_resource_from_manifest(data, manifest.parent, default_type))
         return resources
 
     def profiles(self) -> dict[str, dict]:
@@ -80,6 +82,11 @@ class Repository:
                 if not (resource.path / name).exists():
                     errors.append(f"{resource.id}: missing template {name}")
         return errors
+
+    def _resource_bases(self) -> list[Path]:
+        bases = [self.root / "resources"]
+        bases.extend(self.resource_roots)
+        return bases
 
 
 def _resource_from_manifest(data: dict, path: Path, default_type: str) -> Resource:
